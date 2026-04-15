@@ -1,0 +1,1909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Digital Teammates — Phase 1 Prototype</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --slack-sidebar:#19171d;--slack-active:#1164a3;--slack-text:#d1d2d3;
+  --slack-bright:#fff;--slack-bg:#1a1d21;--slack-border:#383838;
+  --slack-link:#1d9bd1;--slack-green:#2bac76;--slack-purple:#4a154b;
+  --writer-accent:#7c3aed;--writer-bg:#fff;--writer-text:#1a1a1a;
+  --writer-muted:#6b7280;--writer-border:#e5e7eb;--writer-gray:#f5f5f5;
+}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background:#0d0d0d;color:var(--slack-text);height:100vh;overflow:hidden;display:flex;flex-direction:column}
+
+/* Tab Bar */
+.tab-bar{display:flex;background:#0d0d0d;border-bottom:1px solid #2a2a2a;padding:0 16px;overflow-x:auto;flex-shrink:0}
+.tab-bar button{background:none;border:none;color:#888;font-size:13px;font-weight:500;padding:12px 16px;cursor:pointer;white-space:nowrap;border-bottom:2px solid transparent;transition:all .2s}
+.tab-bar button:hover{color:#ccc}
+.tab-bar button.active{color:#fff;border-bottom-color:var(--writer-accent)}
+
+/* Scenarios */
+.scenario{display:none;flex-direction:column;flex:1;overflow:hidden}
+.scenario.active{display:flex}
+
+/* Scenario Header */
+.scenario-header{background:#111;padding:20px 32px;border-bottom:1px solid #2a2a2a;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.scenario-header .info h2{font-size:16px;color:#fff;font-weight:600;margin-bottom:4px}
+.scenario-header .info p{font-size:13px;color:#888;font-style:italic;max-width:700px}
+.run-btn{background:var(--writer-accent);color:#fff;border:none;padding:8px 20px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.run-btn:hover{background:#6d28d9}
+.run-btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* Slack Layout */
+.slack-layout{display:flex;flex:1;overflow:hidden;position:relative}
+.slack-sidebar{width:240px;background:var(--slack-sidebar);border-right:1px solid #383838;flex-shrink:0}
+.sidebar-header{padding:12px 16px;border-bottom:1px solid #383838;display:flex;align-items:center;gap:8px}
+.sidebar-header .ws-name{font-size:15px;font-weight:700;color:var(--slack-bright)}
+.ws-icon{width:20px;height:20px;background:var(--writer-accent);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;font-weight:700;font-family:Georgia}
+.sidebar-section{padding:12px 0 4px 16px;font-size:11px;font-weight:600;color:#888;text-transform:uppercase;letter-spacing:.5px}
+.sidebar-item{padding:4px 16px;font-size:14px;color:var(--slack-text);display:flex;align-items:center;gap:8px}
+.sidebar-item.active-dm{background:var(--slack-active);color:var(--slack-bright);border-radius:6px;margin:0 8px;padding:4px 8px}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--slack-green);flex-shrink:0}
+.channel-hash{color:#888;font-size:16px}
+
+/* Message Pane */
+.msg-pane{flex:1;display:flex;flex-direction:column;background:var(--slack-bg)}
+.msg-header{padding:12px 20px;border-bottom:1px solid var(--slack-border);display:flex;align-items:center;gap:8px}
+.msg-header .bot-name{font-size:15px;font-weight:700;color:var(--slack-bright)}
+.app-badge{font-size:10px;font-weight:700;color:#888;background:#333;padding:1px 4px;border-radius:3px}
+.msg-list{flex:1;overflow-y:auto;padding:16px 20px}
+.msg-list::-webkit-scrollbar{width:6px}
+.msg-list::-webkit-scrollbar-thumb{background:#444;border-radius:3px}
+
+/* Messages */
+.date-divider{display:flex;align-items:center;margin:16px 0}
+.date-divider::before,.date-divider::after{content:'';flex:1;height:1px;background:var(--slack-border)}
+.date-divider span{padding:0 12px;font-size:12px;font-weight:600;color:#888}
+.message{display:flex;gap:10px;margin-bottom:4px;padding:6px 0;opacity:0;transform:translateY(8px);transition:opacity .3s,transform .3s}
+.message.visible{opacity:1;transform:translateY(0)}
+.msg-avatar{width:36px;height:36px;border-radius:6px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.avatar-bot{background:var(--slack-purple);color:#fff;font-family:Georgia;font-size:18px}
+.avatar-user{background:#2b6cb0;color:#fff}
+.avatar-person{background:#c05621;color:#fff}
+.avatar-person2{background:#2f855a;color:#fff}
+.msg-body{flex:1;min-width:0}
+.msg-meta{display:flex;align-items:baseline;gap:6px;margin-bottom:2px}
+.msg-author{font-size:14px;font-weight:700;color:var(--slack-bright)}
+.msg-time{font-size:11px;color:#888}
+.msg-text{font-size:14px;line-height:1.5;color:var(--slack-text)}
+.msg-text strong{color:var(--slack-bright)}
+.msg-text a{color:var(--slack-link);text-decoration:none}
+.msg-text a:hover{text-decoration:underline}
+.msg-text code{background:#2d2d2d;padding:1px 4px;border-radius:3px;font-size:12px;color:#e06c75}
+
+/* Attachments */
+.slack-attachment{border-left:4px solid var(--writer-accent);background:#232529;padding:10px 14px;margin:6px 0;border-radius:0 4px 4px 0}
+.slack-attachment ul{list-style:none;padding:0}
+.slack-attachment li{padding:6px 0;border-bottom:1px solid #2d2d2d;font-size:13px;color:var(--slack-text);line-height:1.5}
+.slack-attachment li:last-child{border-bottom:none}
+.slack-attachment p{font-size:13px;color:var(--slack-text);line-height:1.5;margin-bottom:4px}
+.attachment-section{margin-bottom:12px}
+.attachment-section:last-child{margin-bottom:0}
+.attachment-label{font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.detail-line{font-size:12px;color:#888;margin-top:2px}
+.detail-line a{color:var(--slack-link)}
+
+/* Buttons */
+.slack-buttons{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.slack-btn{font-size:12px;font-weight:600;padding:5px 12px;border-radius:4px;border:1px solid #555;background:transparent;color:var(--slack-text);cursor:pointer;transition:all .15s}
+.slack-btn:hover{background:#333;border-color:#777}
+.slack-btn.primary{background:var(--writer-accent);border-color:var(--writer-accent);color:#fff}
+.slack-btn.primary:hover{background:#6d28d9}
+
+/* Ephemeral */
+.ephemeral-block{margin:8px 0;background:rgba(255,255,255,0.04);border-radius:4px;padding:4px 0;opacity:0;transform:translateY(8px);transition:opacity .3s,transform .3s}
+.ephemeral-block.visible{opacity:1;transform:translateY(0)}
+.ephemeral-label{display:flex;align-items:center;gap:6px;padding:4px 20px 4px 48px;font-size:12px;color:#888}
+.ephemeral-eye{font-size:13px;opacity:.7}
+.ephemeral-msg{display:flex;gap:10px;padding:4px 0 6px 0;margin:0 12px}
+.ephemeral-msg .msg-avatar{width:36px;height:36px}
+.ephemeral-msg .msg-body{flex:1}
+
+/* Typing */
+.typing-indicator{display:flex;align-items:center;gap:10px;padding:6px 0;opacity:0;transition:opacity .2s}
+.typing-indicator.visible{opacity:1}
+.typing-dots{display:flex;gap:3px}
+.typing-dots span{width:6px;height:6px;background:#888;border-radius:50%;animation:bounce 1.4s infinite}
+.typing-dots span:nth-child(2){animation-delay:.2s}
+.typing-dots span:nth-child(3){animation-delay:.4s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-4px)}}
+
+/* Writer Agent Takeover */
+.writer-takeover{position:absolute;top:0;left:0;right:0;bottom:0;background:#fff;display:none;flex-direction:column;z-index:100;animation:fadeIn .3s ease}
+.writer-takeover.visible{display:flex}
+.takeover{position:absolute;top:0;left:0;right:0;bottom:0;background:#fff;display:none;flex-direction:column;z-index:100;animation:fadeIn .3s ease}
+.takeover.visible{display:flex}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.writer-topbar,.takeover-topbar{padding:12px 24px;border-bottom:1px solid var(--writer-border);display:flex;align-items:center;justify-content:space-between;background:#fff}
+.writer-topbar-left,.takeover-topbar-left{display:flex;align-items:center;gap:12px}
+.writer-topbar h3,.takeover-topbar h3{font-size:15px;font-weight:600;color:var(--writer-text)}
+.writer-close,.takeover-close{background:none;border:none;font-size:22px;color:var(--writer-muted);cursor:pointer;padding:4px 8px}
+.writer-close:hover,.takeover-close:hover{color:var(--writer-text)}
+.wa-layout,.takeover-layout{flex:1;display:flex;overflow:hidden}
+.wa-sidebar-icon,.takeover-sidebar-icon{width:48px;background:#f9fafb;border-right:1px solid var(--writer-border);display:flex;flex-direction:column;align-items:center;padding-top:12px;gap:14px}
+.wa-sidebar-icon .wa-icon,.takeover-sidebar-icon .t-icon{width:28px;height:28px;display:flex;align-items:center;justify-content:center;color:#9ca3af;font-size:16px;cursor:default;border-radius:6px}
+.nav-icon{width:20px;height:20px;stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+
+/* Writer Agent Chat */
+.wa-chat,.takeover-chat{flex:1;display:flex;flex-direction:column;overflow:hidden;border-right:1px solid var(--writer-border)}
+.wa-chat-scroll,.takeover-chat-scroll{flex:1;overflow-y:auto;padding:24px 28px}
+.wa-agent-msg{margin-bottom:16px;opacity:0;transform:translateY(8px);transition:opacity .3s,transform .3s}
+.wa-agent-msg.visible{opacity:1;transform:translateY(0)}
+.wa-agent-text,.t-agent-text{font-size:14px;color:#374151;line-height:1.6;margin-bottom:16px}
+.wa-status-pill,.t-status-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;border-radius:20px;font-size:13px;color:var(--writer-accent);border:1px solid #e9d5ff;background:#faf5ff;margin:8px 0;cursor:default}
+.wa-user-msg{display:flex;justify-content:flex-end;margin:16px 0;opacity:0;transform:translateY(8px);transition:opacity .3s,transform .3s}
+.wa-user-msg.visible{opacity:1;transform:translateY(0)}
+.wa-user-bubble{background:#f3f4f6;border-radius:16px 16px 4px 16px;padding:10px 16px;max-width:70%;font-size:14px;color:var(--writer-text);line-height:1.5}
+.wa-input-bar,.t-input-bar{border-top:1px solid var(--writer-border);padding:12px 28px;display:flex;align-items:center;gap:10px;background:#fff}
+.wa-input,.t-input{flex:1;border:1px solid var(--writer-border);border-radius:12px;padding:12px 16px;font-size:14px;color:#9ca3af;background:#fff}
+.wa-agent-toggle,.t-agent-toggle{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--writer-accent);border:1px solid #e9d5ff;border-radius:20px;padding:5px 12px;background:#faf5ff;font-weight:500}
+.wa-feedback{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:12px;color:var(--writer-muted)}
+.wa-feedback-label{font-weight:600;text-transform:uppercase;letter-spacing:.3px}
+.wa-feedback-btn{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:12px;border:1px solid var(--writer-border);background:#fff;font-size:12px;color:var(--writer-muted);cursor:default}
+.wa-spinner{display:inline-block;width:14px;height:14px;border:2px solid #e9d5ff;border-top-color:var(--writer-accent);border-radius:50%;animation:spin .8s linear infinite;vertical-align:middle}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Preview pane */
+.wa-preview,.takeover-preview{width:420px;background:#f9fafb;overflow-y:auto;padding:24px}
+.wa-preview-header,.takeover-preview-header{display:flex;gap:16px;border-bottom:1px solid var(--writer-border);padding-bottom:12px;margin-bottom:16px;font-size:13px;color:var(--writer-muted)}
+.wa-preview-header span,.takeover-preview-header span{cursor:default;padding-bottom:8px}
+.wa-preview-header span.active,.takeover-preview-header span.active{color:var(--writer-text);font-weight:600;border-bottom:2px solid var(--writer-accent)}
+.wa-preview-content h2,.takeover-preview-content h2{font-size:18px;font-weight:700;color:var(--writer-text);margin-bottom:12px}
+.wa-preview-content h3,.takeover-preview-content h3{font-size:15px;font-weight:700;color:var(--writer-text);margin:16px 0 8px}
+.wa-preview-content p,.takeover-preview-content p{font-size:13px;color:#374151;line-height:1.6;margin-bottom:8px}
+.wa-preview-content ul,.takeover-preview-content ul{font-size:13px;color:#374151;line-height:1.6;padding-left:20px;margin-bottom:12px}
+
+/* Playbook table */
+.pb-table{width:100%;border-collapse:collapse;font-size:13px}
+.pb-table th{text-align:left;padding:8px 12px;font-size:11px;font-weight:700;color:var(--writer-muted);text-transform:uppercase;letter-spacing:.5px;border-bottom:2px solid var(--writer-border)}
+.pb-table td{padding:10px 12px;border-bottom:1px solid var(--writer-border);color:var(--writer-text)}
+.pb-table tr:last-child td{border-bottom:none}
+.pb-status{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;text-transform:uppercase}
+.pb-status.running{background:#dbeafe;color:#1e40af}
+.pb-status.draft{background:#f3f4f6;color:#6b7280}
+.pb-status.v1{background:#fef3c7;color:#92400e}
+.pb-status.new{background:#d1fae5;color:#065f46}
+.pb-type{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;background:#f3e8ff;color:#7c3aed}
+.pb-highlight{background:#f5f3ff !important}
+.pb-spinner{display:inline-block;width:12px;height:12px;border:2px solid #dbeafe;border-top-color:#1e40af;border-radius:50%;animation:spin .8s linear infinite;margin-right:6px;vertical-align:middle}
+.pb-body{flex:1;overflow-y:auto;padding:32px 40px}
+.pb-body>p{font-size:14px;color:var(--writer-muted);margin-bottom:20px}
+
+/* Transition overlay (scenario 5) */
+.transition-overlay{position:absolute;top:0;left:0;right:0;bottom:0;background:#0d0d0d;display:flex;align-items:center;justify-content:center;z-index:10;opacity:0;pointer-events:none;transition:opacity .4s}
+.transition-overlay.visible{opacity:1;pointer-events:auto}
+.transition-text{text-align:center}
+.transition-text h3{font-size:16px;color:#fff;font-weight:600;margin-bottom:6px}
+.transition-text p{font-size:13px;color:#888;font-style:italic}
+.unread-badge{background:#e01e5a;color:#fff;font-size:10px;font-weight:700;border-radius:8px;padding:1px 6px;margin-left:auto}
+
+/* Scenario 5 views */
+.wa-view{position:absolute;top:0;left:0;right:0;bottom:0;background:var(--writer-bg);display:flex;flex-direction:column;transition:opacity .4s,transform .4s;z-index:2}
+.wa-view.hidden{opacity:0;transform:translateY(-20px);pointer-events:none}
+.wa-topbar{padding:10px 24px;border-bottom:1px solid var(--writer-border);display:flex;align-items:center;justify-content:space-between;background:#fff}
+.wa-topbar-left{display:flex;align-items:center;gap:12px}
+.wa-topbar h3{font-size:15px;font-weight:600;color:var(--writer-text)}
+.wa-topbar-right{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--writer-muted)}
+.slack-view{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;opacity:0;transform:translateY(20px);transition:opacity .4s,transform .4s;z-index:1}
+.slack-view.visible{opacity:1;transform:translateY(0);z-index:3}
+.content-area{flex:1;overflow:hidden;position:relative}
+
+/* Scenario 6: Admin */
+.admin-layout{flex:1;display:flex;overflow:hidden;background:#fff;color:var(--writer-text)}
+.studio-sidebar{width:240px;background:#fff;border-right:1px solid var(--writer-border);display:flex;flex-direction:column;flex-shrink:0}
+.studio-logo{padding:16px 20px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--writer-border)}
+.studio-logo-icon{width:32px;height:32px;background:#000;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.studio-logo-text{font-size:15px;font-weight:700;color:var(--writer-text)}
+.studio-nav{padding:12px 0;flex:1}
+.studio-nav-item{padding:8px 20px;font-size:14px;color:var(--writer-muted);display:flex;align-items:center;gap:10px;cursor:default;border-left:3px solid transparent}
+.studio-nav-item:hover{background:var(--writer-gray)}
+.studio-nav-item.active{color:var(--writer-text);font-weight:600;background:#f5f3ff;border-left-color:var(--writer-accent)}
+.studio-nav-item .nav-icon-sm{width:18px;height:18px;stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.studio-nav-section{padding:16px 20px 6px;font-size:11px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:.5px}
+.studio-user{padding:12px 20px;border-top:1px solid var(--writer-border);display:flex;align-items:center;gap:8px;font-size:13px;color:var(--writer-muted)}
+.studio-user-avatar{width:28px;height:28px;border-radius:50%;background:#e5e7eb;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#6b7280}
+.admin-main{flex:1;overflow-y:auto;background:#fff}
+.setup-section{padding:40px 48px;border-bottom:1px solid var(--writer-border)}
+.setup-section h1{font-size:24px;font-weight:700;color:var(--writer-text);margin-bottom:6px}
+.setup-section .subtitle{font-size:14px;color:var(--writer-muted);margin-bottom:32px}
+.setup-steps{display:flex;gap:24px;max-width:900px}
+.setup-step{flex:1;background:var(--writer-gray);border-radius:12px;padding:24px 20px}
+.step-number{width:28px;height:28px;border-radius:50%;background:var(--writer-accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;margin-bottom:12px}
+.setup-step h3{font-size:14px;font-weight:700;color:var(--writer-text);margin-bottom:6px}
+.setup-step p{font-size:13px;color:var(--writer-muted);line-height:1.5}
+.mock-btn{display:inline-flex;align-items:center;gap:6px;margin-top:14px;padding:7px 14px;border-radius:6px;font-size:12px;font-weight:600;border:none;cursor:default}
+.slack-install-btn{background:#4a154b;color:#fff}
+.invite-code{margin-top:12px;font-size:12px;color:#888;font-family:'SF Mono',Monaco,Consolas,monospace;background:#fff;padding:6px 10px;border-radius:4px;border:1px solid var(--writer-border);display:inline-block}
+.step-connector{display:flex;align-items:center;color:#ccc;font-size:20px;padding-top:16px;flex-shrink:0}
+.activity-section{padding:40px 48px}
+.activity-section h2{font-size:20px;font-weight:700;color:var(--writer-text);margin-bottom:6px}
+.activity-section .subtitle{font-size:14px;color:var(--writer-muted);margin-bottom:20px}
+.activity-filters{display:flex;gap:10px;margin-bottom:16px;align-items:center}
+.activity-search{padding:7px 12px 7px 32px;border:1px solid var(--writer-border);border-radius:6px;font-size:13px;color:var(--writer-text);width:240px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'/%3E%3C/svg%3E") 10px center no-repeat}
+.activity-filter-btn{padding:7px 12px;border:1px solid var(--writer-border);border-radius:6px;font-size:12px;color:var(--writer-muted);background:#fff;cursor:default;display:flex;align-items:center;gap:4px}
+.activity-filter-btn::after{content:'▾';font-size:10px;color:#aaa}
+.activity-table{width:100%;border-collapse:collapse;font-size:13px}
+.activity-table th{text-align:left;padding:8px 12px;font-size:11px;font-weight:700;color:var(--writer-muted);text-transform:uppercase;letter-spacing:.5px;border-bottom:2px solid var(--writer-border);white-space:nowrap}
+.activity-table td{padding:10px 12px;border-bottom:1px solid var(--writer-border);color:var(--writer-text);vertical-align:middle}
+.activity-table tr:hover{background:var(--writer-gray)}
+.activity-user{display:flex;align-items:center;gap:8px}
+.activity-user-avatar{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;flex-shrink:0}
+.activity-channel{color:var(--writer-accent);font-weight:500}
+.activity-status{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}
+.status-delivered{background:#d1fae5;color:#065f46}
+.status-running{background:#dbeafe;color:#1e40af}
+.status-completed{background:#f3f4f6;color:#6b7280}
+.activity-time{color:var(--writer-muted);white-space:nowrap}
+.activity-count{display:flex;align-items:center;gap:16px;font-size:12px;color:var(--writer-muted);margin-bottom:12px}
+.activity-count strong{color:var(--writer-text)}
+</style>
+</head>
+<body>
+<div class="tab-bar">
+  <button class="active" onclick="showTab(0)">1. Daily Digest</button>
+  <button onclick="showTab(1)">2. Playbook Trigger</button>
+  <button onclick="showTab(2)">3. Natural Language Chat</button>
+  <button onclick="showTab(3)">4. Channel Interaction</button>
+  <button onclick="showTab(4)">5. Work Complete</button>
+  <button onclick="showTab(5)">6. Admin Setup</button>
+</div>
+
+<div class="scenario active" id="scenario-1">
+<div class="scenario-header">
+  <div class="info">
+    <h2>Scenario 1: Daily Digest</h2>
+    <p>"Every morning, your Digital Teammate proactively delivers a brief with your agenda, relevant context, and action items parsed from Slack — so you know what matters before you open your laptop."</p>
+  </div>
+  <button class="run-btn" id="s1-runBtn" onclick="s1_run()">Run Scenario</button>
+</div>
+
+<div class="slack-layout" style="position:relative">
+  <div class="slack-sidebar">
+    <div class="sidebar-header">
+      <div class="ws-icon">W</div>
+      <span class="ws-name">Writer</span>
+    </div>
+    <div class="sidebar-section">Direct Messages</div>
+    <div class="sidebar-item active-dm"><span class="status-dot"></span> Writer Assistant</div>
+    <div class="sidebar-item"><span class="status-dot"></span> Muayad Sayed Ali</div>
+    <div class="sidebar-item"><span class="status-dot" style="background:#888"></span> Waseem Alshikh</div>
+    <div class="sidebar-item"><span class="status-dot" style="background:#888"></span> Ada Li</div>
+    <div class="sidebar-section">Channels</div>
+    <div class="sidebar-item"><span class="channel-hash">#</span> product-team</div>
+    <div class="sidebar-item"><span class="channel-hash">#</span> enterprise-brain</div>
+    <div class="sidebar-item"><span class="channel-hash">#</span> ops</div>
+  </div>
+
+  <div class="msg-pane">
+    <div class="msg-header">
+      <div class="msg-avatar avatar-bot">W</div>
+      <span class="bot-name">Writer Assistant</span>
+      <span class="app-badge">APP</span>
+    </div>
+    <div class="msg-list" id="s1-msgs">
+      <div class="date-divider"><span>Today</span></div>
+    </div>
+  </div>
+
+  <!-- Takeover: Contract Review in Writer Agent -->
+  <div class="writer-takeover" id="s1-contractTakeover">
+    <div class="writer-topbar" style="padding:12px 24px;border-bottom:1px solid var(--writer-border)">
+      <div class="writer-topbar-left" style="display:flex;align-items:center;gap:12px">
+        <div class="ws-icon" style="width:28px;height:28px;font-size:16px">W</div>
+        <h3 style="font-size:15px;font-weight:600;color:var(--writer-text)">Vendor Contract Review</h3>
+      </div>
+      <button class="writer-close" onclick="document.getElementById('s1-contractTakeover').classList.remove('visible')" style="background:none;border:none;font-size:22px;color:var(--writer-muted);cursor:pointer;padding:4px 8px">✕</button>
+    </div>
+    <div class="wa-layout">
+      <div class="wa-sidebar-icon">
+        <div class="wa-icon" style="color:var(--writer-accent)"><svg class="nav-icon" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><line x1="10" y1="6" x2="10" y2="14"/><line x1="6" y1="10" x2="14" y2="10"/></svg></div>
+        <div class="wa-icon"><svg class="nav-icon" viewBox="0 0 20 20"><path d="M4 6h4M4 10h12M4 14h8"/><circle cx="14" cy="6" r="2"/></svg></div>
+        <div class="wa-icon"><svg class="nav-icon" viewBox="0 0 20 20"><path d="M6 2h8l4 4v12a1 1 0 01-1 1H5a1 1 0 01-1-1V3a1 1 0 011-1z"/><path d="M14 2v4h4"/></svg></div>
+        <div class="wa-icon"><svg class="nav-icon" viewBox="0 0 20 20"><path d="M4 4h12a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1z"/><path d="M7 2v4M13 2v4"/></svg></div>
+      </div>
+      <div class="wa-chat" style="flex:1;display:flex;flex-direction:column;overflow:hidden;border-right:1px solid var(--writer-border)">
+        <div style="flex:1;overflow-y:auto;padding:24px 28px">
+          <div class="wa-status-pill"><span>⚙️</span> Reading vendor contract</div>
+          <div class="wa-agent-text" style="font-size:14px;color:#374151;line-height:1.6;margin-bottom:16px">I've loaded the vendor contract shared by Mike in #ops. Let me review the key terms and flag anything that needs your attention.</div>
+          <div class="wa-status-pill"><span>⚙️</span> Analyzing contract terms</div>
+          <div class="wa-agent-text" style="font-size:14px;color:#374151;line-height:1.6;margin-bottom:16px">I've completed the review. Here's a summary of the key terms and items requiring your sign-off:</div>
+          <div class="wa-agent-text" style="font-size:14px;color:#374151;line-height:1.6;margin-bottom:16px">
+            <strong>Key Findings:</strong><br>
+            • Contract term: 24 months with auto-renewal<br>
+            • Total value: $240,000 ($10K/month)<br>
+            • SLA: 99.9% uptime commitment<br>
+            • ⚠️ Non-standard clause: vendor retains data processing rights for 90 days post-termination<br>
+            • ⚠️ Missing: no cap on annual price increases after Year 1
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;margin:12px 0;font-size:12px;color:var(--writer-muted)">
+            <span style="font-weight:600;text-transform:uppercase;letter-spacing:.3px">How did Writer Agent do?</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:12px;border:1px solid var(--writer-border);background:#fff;font-size:12px;color:var(--writer-muted)">👍 Nailed it</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:12px;border:1px solid var(--writer-border);background:#fff;font-size:12px;color:var(--writer-muted)">👎 Missed the mark</span>
+          </div>
+        </div>
+        <div class="wa-input-bar">
+          <div class="wa-agent-toggle">✦ Agent</div>
+          <div class="wa-input">What do you need help with?</div>
+        </div>
+      </div>
+      <div class="wa-preview" style="width:420px;background:#f9fafb;overflow-y:auto;padding:24px">
+        <div class="wa-preview-header">
+          <span>🖥️ Computer</span>
+          <span class="active">📄 Deliverables</span>
+          <span>📤 Uploads</span>
+        </div>
+        <div class="wa-preview-content">
+          <h2>Vendor Contract — Review Summary</h2>
+          <p style="color:var(--writer-muted)">Acme Logistics SaaS Agreement · Shared by Mike, April 9</p>
+          <h3>Contract Overview</h3>
+          <p>24-month SaaS agreement with Acme Logistics for fleet management software. Auto-renews unless either party gives 60 days notice.</p>
+          <h3>Financial Terms</h3>
+          <p>$10,000/month ($240K total). Payment net-30. No volume discounts. Year 2 pricing subject to adjustment — no cap specified.</p>
+          <h3>⚠️ Items Requiring Attention</h3>
+          <ul>
+            <li><strong>Data retention post-termination:</strong> Vendor retains data processing rights for 90 days after contract ends. Recommend negotiating down to 30 days with immediate data export.</li>
+            <li><strong>Price increase cap:</strong> No maximum specified for Year 2. Recommend adding a 5% annual cap.</li>
+            <li><strong>IP ownership:</strong> Customizations and integrations built during the term are owned by the vendor. Consider negotiating shared IP for custom work.</li>
+          </ul>
+          <h3>Recommended Next Steps</h3>
+          <ul>
+            <li>Flag the data retention clause to Legal</li>
+            <li>Request a price cap amendment before signing</li>
+            <li>Confirm IP ownership terms with the vendor</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Takeover: Q2 Deck Review in Writer Agent -->
+  <div class="writer-takeover" id="s1-deckTakeover">
+    <div class="writer-topbar" style="padding:12px 24px;border-bottom:1px solid var(--writer-border)">
+      <div class="writer-topbar-left" style="display:flex;align-items:center;gap:12px">
+        <div class="ws-icon" style="width:28px;height:28px;font-size:16px">W</div>
+        <h3 style="font-size:15px;font-weight:600;color:var(--writer-text)">Q2 Planning Deck — Review</h3>
+      </div>
+      <button class="writer-close" onclick="document.getElementById('s1-deckTakeover').classList.remove('visible')" style="background:none;border:none;font-size:22px;color:var(--writer-muted);cursor:pointer;padding:4px 8px">✕</button>
+    </div>
+    <div class="wa-layout">
+      <div class="wa-sidebar-icon">
+        <div class="wa-icon" style="color:var(--writer-accent)"><svg class="nav-icon" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><line x1="10" y1="6" x2="10" y2="14"/><line x1="6" y1="10" x2="14" y2="10"/></svg></div>
+        <div class="wa-icon"><svg class="nav-icon" viewBox="0 0 20 20"><path d="M4 6h4M4 10h12M4 14h8"/><circle cx="14" cy="6" r="2"/></svg></div>
+        <div class="wa-icon"><svg class="nav-icon" viewBox="0 0 20 20"><path d="M6 2h8l4 4v12a1 1 0 01-1 1H5a1 1 0 01-1-1V3a1 1 0 011-1z"/><path d="M14 2v4h4"/></svg></div>
+        <div class="wa-icon"><svg class="nav-icon" viewBox="0 0 20 20"><path d="M4 4h12a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1z"/><path d="M7 2v4M13 2v4"/></svg></div>
+      </div>
+      <div class="wa-chat" style="flex:1;display:flex;flex-direction:column;overflow:hidden;border-right:1px solid var(--writer-border)">
+        <div style="flex:1;overflow-y:auto;padding:24px 28px">
+          <div class="wa-status-pill"><span>⚙️</span> Reading Q2 Planning Deck <span style="color:#888;font-size:11px">18 slides</span></div>
+          <div class="wa-agent-text" style="font-size:14px;color:#374151;line-height:1.6;margin-bottom:16px">I've loaded the Q2 Planning Deck shared by Sarah in #product-team. Let me review each section and give you a summary with my notes.</div>
+          <div class="wa-status-pill"><span>⚙️</span> Analyzing deck content</div>
+          <div class="wa-agent-text" style="font-size:14px;color:#374151;line-height:1.6;margin-bottom:16px">Done! Here's my review of the Q2 deck. I've flagged a few areas that could use your input before the planning review at 10:00 AM.</div>
+          <div class="wa-agent-text" style="font-size:14px;color:#374151;line-height:1.6;margin-bottom:16px">
+            <strong>Summary:</strong><br>
+            • 18 slides covering 4 initiatives across Enterprise Brain, Digital Teammates, AI Studio, and Platform<br>
+            • Headcount plan included for all teams<br>
+            • ⚠️ Digital Teammates section references "Phase 1" but doesn't specify Slack as the channel — may want to add<br>
+            • ⚠️ Success metrics slide is blank — Sarah left a comment asking you to fill in adoption targets
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;margin:12px 0;font-size:12px;color:var(--writer-muted)">
+            <span style="font-weight:600;text-transform:uppercase;letter-spacing:.3px">How did Writer Agent do?</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:12px;border:1px solid var(--writer-border);background:#fff;font-size:12px;color:var(--writer-muted)">👍 Nailed it</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:12px;border:1px solid var(--writer-border);background:#fff;font-size:12px;color:var(--writer-muted)">👎 Missed the mark</span>
+          </div>
+        </div>
+        <div class="wa-input-bar">
+          <div class="wa-agent-toggle">✦ Agent</div>
+          <div class="wa-input">What do you need help with?</div>
+        </div>
+      </div>
+      <div class="wa-preview" style="width:420px;background:#f9fafb;overflow-y:auto;padding:24px">
+        <div class="wa-preview-header">
+          <span>🖥️ Computer</span>
+          <span class="active">📄 Deliverables</span>
+          <span>📤 Uploads</span>
+        </div>
+        <div class="wa-preview-content">
+          <h2>Q2 2026 Planning Deck — Review Notes</h2>
+          <p style="color:var(--writer-muted)">18 slides · Shared by Sarah Chen, April 9</p>
+          <h3>Deck Structure</h3>
+          <p>The deck covers four initiatives: Enterprise Brain (slides 2–6), Digital Teammates (slides 7–10), AI Studio enhancements (slides 11–14), and Platform infrastructure (slides 15–17). Slide 18 is the success metrics slide (currently blank).</p>
+          <h3>Enterprise Brain (Slides 2–6)</h3>
+          <p>Well-structured. Covers Phase 1 delivery, Knowledge Graph integration, and the memory architecture roadmap. Aligns with your Week 1 Reflections doc.</p>
+          <h3>Digital Teammates (Slides 7–10)</h3>
+          <p>References the "always-on personal assistant" concept but doesn't specify Slack as the primary surface. Recommend adding a slide on the Slack DM interaction model and the daily digest flow.</p>
+          <h3>⚠️ Items Needing Your Input</h3>
+          <ul>
+            <li><strong>Slide 10:</strong> Success metrics are blank. Sarah's comment: "Wil — can you add adoption targets here before the 10 AM review?"</li>
+            <li><strong>Slide 8:</strong> Digital Teammates scope is described generically. Add the Phase 1 specifics: digest, playbook trigger, channel interaction.</li>
+            <li><strong>Slide 17:</strong> Platform dependencies list doesn't mention the Slack app infrastructure. Add as a dependency.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="scenario" id="scenario-2">
+<div class="scenario-header">
+  <div class="info">
+    <h2>Scenario 2: Playbook Trigger</h2>
+    <p>"Kick off any Writer playbook directly from Slack with natural language — no need to switch to your browser."</p>
+  </div>
+  <button class="run-btn" id="s2-runBtn" onclick="s2_run()">Run Scenario</button>
+</div>
+
+<div class="slack-layout" style="position:relative">
+  <div class="slack-sidebar">
+    <div class="sidebar-header">
+      <div class="ws-icon">W</div>
+      <span class="ws-name">Writer</span>
+    </div>
+    <div class="sidebar-section">Direct Messages</div>
+    <div class="sidebar-item active-dm"><span class="status-dot"></span> Writer Assistant</div>
+    <div class="sidebar-item"><span class="status-dot"></span> Muayad Sayed Ali</div>
+    <div class="sidebar-section">Channels</div>
+    <div class="sidebar-item"><span class="channel-hash">#</span> product-team</div>
+    <div class="sidebar-item"><span class="channel-hash">#</span> enterprise-brain</div>
+  </div>
+
+  <div class="msg-pane">
+    <div class="msg-header">
+      <div class="msg-avatar avatar-bot">W</div>
+      <span class="bot-name">Writer Assistant</span>
+      <span class="app-badge">APP</span>
+    </div>
+    <div class="msg-list" id="s2-msgs">
+      <div class="date-divider"><span>Today</span></div>
+    </div>
+  </div>
+
+  <!-- Writer Agent Takeover -->
+  <div class="writer-takeover" id="s2-writerTakeover">
+    <div class="writer-topbar">
+      <div class="writer-topbar-left">
+        <div class="ws-icon" style="width:28px;height:28px;font-size:16px">W</div>
+        <h3>PLAYBOOKS</h3>
+      </div>
+      <button class="writer-back" onclick="document.getElementById('s2-writerTakeover').classList.remove('visible')" style="border:none;font-size:22px;padding:4px 8px">✕</button>
+    </div>
+    <div class="writer-body">
+      <p>Create reusable plans that you can reference in WRITER Agent or run on a schedule</p>
+      <table class="pb-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Status</th>
+            <th>Last Updated</th>
+            <th>Runs (30 days)</th>
+            <th>Type</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="pb-highlight">
+            <td><strong>Product Launch Plan</strong></td>
+            <td><span class="pb-status running"><span class="pb-spinner"></span>Running</span></td>
+            <td>Just now</td>
+            <td>1</td>
+            <td><span class="pb-type">Agent Builder</span></td>
+          </tr>
+          <tr>
+            <td>Weekly EB Feedback Report Update</td>
+            <td><span class="pb-status draft">Draft</span></td>
+            <td>7 days ago</td>
+            <td>2</td>
+            <td><span class="pb-type">Agent Builder</span></td>
+          </tr>
+          <tr>
+            <td>Enterprise Brain Feedback Summary</td>
+            <td><span class="pb-status v1">V1</span></td>
+            <td>Mar 27, 2026</td>
+            <td>1</td>
+            <td><span class="pb-type">Agent Builder</span></td>
+          </tr>
+          <tr>
+            <td>Competitive Analysis</td>
+            <td><span class="pb-status draft">Draft</span></td>
+            <td>Apr 1, 2026</td>
+            <td>0</td>
+            <td><span class="pb-type">Agent Builder</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="scenario" id="scenario-3">
+<div class="scenario-header">
+  <div class="info">
+    <h2>Scenario 3: Natural Language Chat</h2>
+    <p>"Ask your Digital Teammate anything about what's happening across your Slack channels — it reads the messages and threads so you don't have to."</p>
+  </div>
+  <button class="run-btn" id="s3-runBtn" onclick="s3_run()">Run Scenario</button>
+</div>
+
+<div class="slack-layout" style="position:relative">
+  <div class="slack-sidebar">
+    <div class="sidebar-header">
+      <div class="ws-icon">W</div>
+      <span class="ws-name">Writer</span>
+    </div>
+    <div class="sidebar-section">Direct Messages</div>
+    <div class="sidebar-item active-dm"><span class="status-dot"></span> Writer Assistant</div>
+    <div class="sidebar-item"><span class="status-dot"></span> Muayad Sayed Ali</div>
+    <div class="sidebar-section">Channels</div>
+    <div class="sidebar-item"><span class="channel-hash">#</span> product-feedback</div>
+    <div class="sidebar-item"><span class="channel-hash">#</span> marketing</div>
+    <div class="sidebar-item"><span class="channel-hash">#</span> sales</div>
+    <div class="sidebar-item"><span class="channel-hash">#</span> enterprise-brain</div>
+  </div>
+
+  <div class="msg-pane">
+    <div class="msg-header">
+      <div class="msg-avatar avatar-bot">W</div>
+      <span class="bot-name">Writer Assistant</span>
+      <span class="app-badge">APP</span>
+    </div>
+    <div class="msg-list" id="s3-msgs">
+      <div class="date-divider"><span>Today</span></div>
+    </div>
+  </div>
+
+  <!-- Takeover: Draft Summary -->
+  <div class="writer-takeover" id="s3-summaryTakeover">
+    <div class="writer-topbar">
+      <div class="writer-topbar-left">
+        <div class="ws-icon" style="width:28px;height:28px;font-size:16px">W</div>
+        <h3>Digital Teammates — Feedback Summary</h3>
+      </div>
+      <button class="writer-close" onclick="document.getElementById('s3-summaryTakeover').classList.remove('visible')">✕</button>
+    </div>
+    <div class="wa-layout">
+      <div class="wa-sidebar-icon">
+        <div class="wa-icon">+</div>
+        <div class="wa-icon">☰</div>
+        <div class="wa-icon">📄</div>
+        <div class="wa-icon">📁</div>
+      </div>
+      <div class="wa-chat">
+        <div class="wa-agent-msg">
+          <div class="wa-status-pill"><span class="pill-icon">⚙️</span> Reading #product-feedback threads <span style="color:#888;font-size:11px">12</span></div>
+        </div>
+        <div class="wa-agent-msg">
+          <div class="wa-agent-text">I'll read all messages and threaded replies from #product-feedback over the last 7 days to build your summary.</div>
+        </div>
+        <div class="wa-agent-msg">
+          <div class="wa-status-pill"><span class="pill-icon">⚙️</span> Structuring summary</div>
+        </div>
+        <div class="wa-agent-msg">
+          <div class="wa-agent-text">I've created a comprehensive summary of Digital Teammates feedback from #product-feedback (Apr 3–10, 2026).</div>
+        </div>
+        <div class="wa-agent-msg" style="margin-top:12px">
+          <div class="wa-agent-text"><strong>What's Included:</strong></div>
+          <div class="wa-agent-text" style="margin-top:4px">
+            • 12 mentions across 7 days<br>
+            • Categorized into feature requests, competitive mentions, and concerns<br>
+            • Key stakeholders and thread references cited<br>
+            • Recommended next steps
+          </div>
+        </div>
+        <div style="flex:1"></div>
+        <div class="wa-input-bar" style="margin:0 -28px;padding:12px 28px">
+          <div class="wa-agent-toggle">✦ Agent</div>
+          <div class="wa-input">What do you need help with?</div>
+        </div>
+      </div>
+      <div class="wa-preview">
+        <div class="wa-preview-header">
+          <span>🖥️ Computer</span>
+          <span class="active">📄 Deliverables</span>
+          <span>📤 Uploads</span>
+        </div>
+        <div class="wa-preview-content">
+          <h2>Digital Teammates — Feedback Summary</h2>
+          <p style="color:#6b7280">Product feedback from #product-feedback · Apr 3–10, 2026</p>
+          <h3>Feature Requests (5 mentions)</h3>
+          <p>Users consistently expressed a desire for proactive action item surfacing. Two users specifically mentioned daily briefings as a high-value feature. Key theme: the assistant should anticipate needs rather than wait for prompts.</p>
+          <h3>Competitive Landscape (4 mentions)</h3>
+          <p>Three customers independently asked about OpenClaw-like functionality, indicating market awareness of always-on AI teammates. One customer referenced Glean's proactive agent templates as a comparison point.</p>
+          <h3>Concerns & Risks (3 mentions)</h3>
+          <ul>
+            <li>Data privacy implications of always-on agents with channel access</li>
+            <li>Token cost at scale — will this be economically viable per-user?</li>
+            <li>Channel strategy — is Slack the right primary surface, or should Teams be supported?</li>
+          </ul>
+          <h3>Recommended Next Steps</h3>
+          <ul>
+            <li>Prioritize daily digest and action item surfacing for Phase 1</li>
+            <li>Prepare competitive positioning against OpenClaw and Glean</li>
+            <li>Address privacy and cost concerns in the 1-pager</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Takeover: Campaign Report -->
+  <div class="writer-takeover" id="s3-reportTakeover">
+    <div class="writer-topbar">
+      <div class="writer-topbar-left">
+        <div class="ws-icon" style="width:28px;height:28px;font-size:16px">W</div>
+        <h3>Enterprise Brain Campaign — Performance Report</h3>
+      </div>
+      <button class="writer-close" onclick="document.getElementById('s3-reportTakeover').classList.remove('visible')">✕</button>
+    </div>
+    <div class="wa-layout">
+      <div class="wa-sidebar-icon">
+        <div class="wa-icon">+</div>
+        <div class="wa-icon">☰</div>
+        <div class="wa-icon">📄</div>
+        <div class="wa-icon">📁</div>
+      </div>
+      <div class="wa-chat">
+        <div class="wa-agent-msg">
+          <div class="wa-status-pill"><span class="pill-icon">⚙️</span> Analyzing campaign data across channels <span style="color:#888;font-size:11px">3</span></div>
+        </div>
+        <div class="wa-agent-msg">
+          <div class="wa-agent-text">I'll pull activity from #marketing, #sales, and #enterprise-brain to build a comprehensive campaign performance report.</div>
+        </div>
+        <div class="wa-agent-msg">
+          <div class="wa-status-pill"><span class="pill-icon">⚙️</span> Building report</div>
+        </div>
+        <div class="wa-agent-msg">
+          <div class="wa-agent-text">Done! I've created a campaign performance report for the Enterprise Brain launch (Apr 3–10, 2026).</div>
+        </div>
+        <div class="wa-agent-msg" style="margin-top:12px">
+          <div class="wa-agent-text"><strong>What's Included:</strong></div>
+          <div class="wa-agent-text" style="margin-top:4px">
+            • Awareness metrics (social, blog, landing page)<br>
+            • Conversion analysis with gap assessment<br>
+            • Sales pipeline attribution<br>
+            • Prospect feedback from demos<br>
+            • Recommendations
+          </div>
+        </div>
+        <div style="flex:1"></div>
+        <div class="wa-input-bar" style="margin:0 -28px;padding:12px 28px">
+          <div class="wa-agent-toggle">✦ Agent</div>
+          <div class="wa-input">What do you need help with?</div>
+        </div>
+      </div>
+      <div class="wa-preview">
+        <div class="wa-preview-header">
+          <span>🖥️ Computer</span>
+          <span class="active">📄 Deliverables</span>
+          <span>📤 Uploads</span>
+        </div>
+        <div class="wa-preview-content">
+          <h2>Enterprise Brain Campaign — Performance Report</h2>
+          <p style="color:#6b7280">Campaign launched April 3, 2026 · Data through April 10</p>
+          <h3>Awareness</h3>
+          <p>Social impressions reached 45K, representing 2x the original target. The campaign blog post generated 1,200 unique views in the first week. Overall awareness metrics exceed projections.</p>
+          <h3>Conversion</h3>
+          <p>CTA conversion rate is at 1.8% against a 3% goal — a significant gap flagged by Ellen on 4/7. Recommended action: A/B test the landing page CTA copy and placement.</p>
+          <h3>Sales Pipeline</h3>
+          <p>3 inbound demo requests directly attributed to the campaign: two fintech companies and one healthcare organization. Ryan noted that "AI memory" positioning is resonating with prospects.</p>
+          <h3>Prospect Feedback</h3>
+          <p>Two prospects in Ada's demos this week specifically referenced the campaign landing page and asked about knowledge graph capabilities. The campaign is driving informed, high-intent inquiries.</p>
+          <h3>Recommendations</h3>
+          <ul>
+            <li>Optimize CTA conversion — test new copy variants this week</li>
+            <li>Double down on "AI memory" positioning in sales enablement</li>
+            <li>Create a follow-up piece addressing knowledge graph capabilities for inbound prospects</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="scenario" id="scenario-4">
+<div class="scenario-header">
+  <div class="info">
+    <h2>Scenario 4: Channel Interaction</h2>
+    <p>"Your Digital Teammate works in channels too — @mention it for public actions the whole thread can see, or use a slash command for private lookups only visible to you."</p>
+  </div>
+  <button class="run-btn" id="s4-runBtn" onclick="s4_run()">Run Scenario</button>
+</div>
+
+<div class="slack-layout">
+  <div class="slack-sidebar">
+    <div class="sidebar-header">
+      <div class="ws-icon">W</div>
+      <span class="ws-name">Writer</span>
+    </div>
+    <div class="sidebar-section">Channels</div>
+    <div class="sidebar-item active-dm"><span class="channel-hash">#</span> product-planning</div>
+    <div class="sidebar-item"><span class="channel-hash">#</span> enterprise-brain</div>
+    <div class="sidebar-item"><span class="channel-hash">#</span> ops</div>
+    <div class="sidebar-section">Direct Messages</div>
+    <div class="sidebar-item"><span class="status-dot"></span> Writer Assistant</div>
+    <div class="sidebar-item"><span class="status-dot"></span> Muayad Sayed Ali</div>
+  </div>
+
+  <div class="msg-pane">
+    <div class="msg-header">
+      <span class="channel-hash" style="font-size:18px;color:#888">#</span>
+      <span class="bot-name">product-planning</span>
+    </div>
+    <div class="msg-list" id="s4-msgs">
+      <div class="date-divider"><span>Today</span></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="scenario" id="scenario-5">
+<div class="scenario-header">
+  <div class="info">
+    <h2>Scenario 5: Work Complete Notification</h2>
+    <p>"When a long-running task finishes in Writer Agent, your Digital Teammate pings you in Slack so you never have to sit and wait — and you can turn any one-off task into a reusable playbook."</p>
+  </div>
+  <button class="run-btn" id="s5-runBtn" onclick="s5_run()">Run Scenario</button>
+</div>
+
+<div class="content-area">
+  <!-- Writer Agent View -->
+  <div class="wa-view" id="s5-waView">
+    <div class="wa-topbar">
+      <div class="wa-topbar-left">
+        <div class="ws-icon" style="width:28px;height:28px;font-size:16px">W</div>
+        <h3>Competitive Landscape Analysis</h3>
+      </div>
+      <div class="wa-topbar-right">
+        <span>↗ Share</span>
+      </div>
+    </div>
+    <div class="wa-layout">
+      <div class="wa-sidebar-icon">
+        <div class="wa-icon" style="color:var(--writer-accent)"><svg class="nav-icon" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><line x1="10" y1="6" x2="10" y2="14"/><line x1="6" y1="10" x2="14" y2="10"/></svg></div>
+        <div class="wa-icon"><svg class="nav-icon" viewBox="0 0 20 20"><path d="M4 6h4M4 10h12M4 14h8"/><circle cx="14" cy="6" r="2"/></svg></div>
+        <div class="wa-icon"><svg class="nav-icon" viewBox="0 0 20 20"><path d="M6 2h8l4 4v12a1 1 0 01-1 1H5a1 1 0 01-1-1V3a1 1 0 011-1z"/><path d="M14 2v4h4"/></svg></div>
+        <div class="wa-icon"><svg class="nav-icon" viewBox="0 0 20 20"><path d="M4 4h12a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1z"/><path d="M7 2v4M13 2v4"/></svg></div>
+        <div class="wa-icon"><svg class="nav-icon" viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="1"/><path d="M3 7h14M7 3v14M11 3v14"/></svg></div>
+      </div>
+      <div class="wa-chat">
+        <div class="wa-chat-scroll" id="s5-waChat"></div>
+        <div class="wa-input-bar">
+          <div class="wa-agent-toggle">✦ Agent</div>
+          <div class="wa-input">What do you need help with?</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Transition overlay -->
+  <div class="transition-overlay" id="s5-transition">
+    <div class="transition-text">
+      <h3>⏱ A few minutes later, in Slack...</h3>
+      <p>Your Digital Teammate pings you when the work is done.</p>
+    </div>
+  </div>
+
+  <!-- Slack View -->
+  <div class="slack-view" id="s5-slackView">
+    <div class="slack-sidebar">
+      <div class="sidebar-header">
+        <div class="ws-icon">W</div>
+        <span class="ws-name">Writer</span>
+      </div>
+      <div class="sidebar-section">Direct Messages</div>
+      <div class="sidebar-item active-dm">
+        <span class="status-dot"></span> Writer Assistant
+        <span class="unread-badge">1</span>
+      </div>
+      <div class="sidebar-item"><span class="status-dot"></span> Muayad Sayed Ali</div>
+      <div class="sidebar-section">Channels</div>
+      <div class="sidebar-item"><span class="channel-hash">#</span> product-team</div>
+      <div class="sidebar-item"><span class="channel-hash">#</span> enterprise-brain</div>
+    </div>
+    <div class="msg-pane">
+      <div class="msg-header">
+        <div class="msg-avatar avatar-bot">W</div>
+        <span class="bot-name">Writer Assistant</span>
+        <span class="app-badge">APP</span>
+      </div>
+      <div class="msg-list" id="s5-slackMsgs">
+        <div class="date-divider"><span>Today</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Takeover: View Report in Writer Agent -->
+  <div class="takeover" id="s5-reportTakeover">
+    <div class="takeover-topbar">
+      <div class="takeover-topbar-left">
+        <div class="ws-icon" style="width:28px;height:28px;font-size:16px">W</div>
+        <h3>Competitive Landscape Analysis</h3>
+      </div>
+      <button class="takeover-close" onclick="document.getElementById('s5-reportTakeover').classList.remove('visible')">✕</button>
+    </div>
+    <div class="takeover-layout">
+      <div class="takeover-sidebar-icon">
+        <div class="t-icon" style="color:var(--writer-accent)"><svg class="nav-icon" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><line x1="10" y1="6" x2="10" y2="14"/><line x1="6" y1="10" x2="14" y2="10"/></svg></div>
+        <div class="t-icon"><svg class="nav-icon" viewBox="0 0 20 20"><path d="M4 6h4M4 10h12M4 14h8"/><circle cx="14" cy="6" r="2"/></svg></div>
+        <div class="t-icon"><svg class="nav-icon" viewBox="0 0 20 20"><path d="M6 2h8l4 4v12a1 1 0 01-1 1H5a1 1 0 01-1-1V3a1 1 0 011-1z"/><path d="M14 2v4h4"/></svg></div>
+        <div class="t-icon"><svg class="nav-icon" viewBox="0 0 20 20"><path d="M4 4h12a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1z"/><path d="M7 2v4M13 2v4"/></svg></div>
+      </div>
+      <div class="takeover-chat">
+        <div class="takeover-chat-scroll">
+          <div class="t-status-pill"><span>⚙️</span> Researching competitors <span style="color:#888;font-size:11px">6</span></div>
+          <div class="t-agent-text">I'll research each competitor's pricing, positioning, and product capabilities using multiple sources.</div>
+          <div class="t-status-pill"><span>⚙️</span> Analyzing pricing models</div>
+          <div class="t-agent-text">I've gathered data on all 6 competitors. Now structuring the comparative analysis.</div>
+          <div class="t-status-pill"><span>⚙️</span> Building report</div>
+          <div class="t-agent-text">Done! I've created a comprehensive 12-page competitive landscape analysis with 34 sources covering pricing, positioning, and product capabilities for your top 6 competitors.</div>
+          <div class="t-agent-text" style="margin-top:8px">
+            <strong>What's Included:</strong><br>
+            • Executive summary with key findings<br>
+            • Pricing comparison matrix<br>
+            • Positioning analysis with market maps<br>
+            • Product capability breakdown<br>
+            • Recommendations and competitive gaps
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;margin:12px 0;font-size:12px;color:var(--writer-muted)">
+            <span style="font-weight:600;text-transform:uppercase;letter-spacing:.3px">How did Writer Agent do?</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:12px;border:1px solid var(--writer-border);background:#fff;font-size:12px;color:var(--writer-muted)">👍 Nailed it</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:12px;border:1px solid var(--writer-border);background:#fff;font-size:12px;color:var(--writer-muted)">👎 Missed the mark</span>
+          </div>
+        </div>
+        <div class="t-input-bar">
+          <div class="t-agent-toggle">✦ Agent</div>
+          <div class="t-input">What do you need help with?</div>
+        </div>
+      </div>
+      <div class="takeover-preview">
+        <div class="takeover-preview-header">
+          <span>🖥️ Computer</span>
+          <span class="active">📄 Deliverables</span>
+          <span>📤 Uploads</span>
+        </div>
+        <div class="takeover-preview-content">
+          <h2>Competitive Landscape Analysis</h2>
+          <p style="color:var(--writer-muted)">12 pages · 34 sources · Generated April 10, 2026</p>
+          <h3>Executive Summary</h3>
+          <p>Writer holds a differentiated position in the enterprise AI market through its full-stack approach (proprietary models + platform + content tools). Key competitive gaps exist in proactive agent capabilities and always-on automation — areas where Glean and Microsoft are investing heavily.</p>
+          <h3>Pricing Comparison</h3>
+          <p>Pricing models vary significantly: Glean uses enterprise contracts ($50K–$500K+), Adapt charges usage-based, and Microsoft bundles Copilot into M365 subscriptions. Writer's per-seat model is competitive but lacks a consumption-based tier for high-volume agent use cases.</p>
+          <h3>Positioning Analysis</h3>
+          <p>Glean positions as "Work AI" (search → agents), Microsoft as "Frontier Firm" (embedded in M365), and Adapt as "horizontal intelligence layer." Writer's positioning as enterprise content AI is strong but risks being perceived as narrow compared to horizontal players.</p>
+          <h3>Product Capabilities</h3>
+          <p>Writer leads in content generation quality and brand governance. Glean leads in connector breadth (100+) and enterprise search. Microsoft leads in distribution and enterprise trust. Key gap: no competitor has shipped an always-on, Slack-native digital teammate with proactive briefings.</p>
+          <h3>Recommendations</h3>
+          <ul>
+            <li>Accelerate Digital Teammates to capture the proactive agent gap</li>
+            <li>Expand connector coverage to match Glean's breadth</li>
+            <li>Consider usage-based pricing tier for agent-heavy accounts</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Takeover: Manage Playbooks -->
+  <div class="takeover" id="s5-playbooksTakeover">
+    <div class="takeover-topbar">
+      <div class="takeover-topbar-left">
+        <div class="ws-icon" style="width:28px;height:28px;font-size:16px">W</div>
+        <h3>PLAYBOOKS</h3>
+      </div>
+      <button class="takeover-close" onclick="document.getElementById('s5-playbooksTakeover').classList.remove('visible')">✕</button>
+    </div>
+    <div class="pb-body">
+      <p>Create reusable plans that you can reference in WRITER Agent or run on a schedule</p>
+      <table class="pb-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Status</th>
+            <th>Last Updated</th>
+            <th>Runs (30 days)</th>
+            <th>Type</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="pb-highlight">
+            <td><strong>Competitive Landscape Analysis</strong></td>
+            <td><span class="pb-status new">New</span></td>
+            <td>Just now</td>
+            <td>1</td>
+            <td><span class="pb-type">Agent Builder</span></td>
+          </tr>
+          <tr>
+            <td>Product Launch Plan</td>
+            <td><span class="pb-status v1">V1</span></td>
+            <td>2 hours ago</td>
+            <td>1</td>
+            <td><span class="pb-type">Agent Builder</span></td>
+          </tr>
+          <tr>
+            <td>Weekly EB Feedback Report Update</td>
+            <td><span class="pb-status draft">Draft</span></td>
+            <td>7 days ago</td>
+            <td>2</td>
+            <td><span class="pb-type">Agent Builder</span></td>
+          </tr>
+          <tr>
+            <td>Enterprise Brain Feedback Summary</td>
+            <td><span class="pb-status v1">V1</span></td>
+            <td>Mar 27, 2026</td>
+            <td>1</td>
+            <td><span class="pb-type">Agent Builder</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="scenario" id="scenario-6">
+<div class="scenario-header">
+  <div class="info">
+    <h2>Scenario 6: Admin Setup</h2>
+    <p>"Two steps, under 5 minutes. Here's what it takes to get Digital Teammates running for your org."</p>
+  </div>
+</div>
+
+<div class="admin-layout">
+  <!-- AI Studio Sidebar -->
+  <div class="studio-sidebar">
+    <div class="studio-logo">
+      <div class="studio-logo-icon">
+        <svg viewBox="0 0 20 20" fill="none"><path d="M5 4l3 12M8 4l3 12M12 4l3 12" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+      </div>
+      <span class="studio-logo-text">WRITER AI Studio</span>
+    </div>
+    <div class="studio-nav">
+      <div class="studio-nav-item">
+        <svg class="nav-icon-sm" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+        WRITER Agent
+      </div>
+      <div class="studio-nav-item">
+        <svg class="nav-icon-sm" viewBox="0 0 20 20"><circle cx="10" cy="6" r="3"/><path d="M4 18v-2a4 4 0 014-4h4a4 4 0 014 4v2"/></svg>
+        Agents
+      </div>
+      <div class="studio-nav-section">Configuration</div>
+      <div class="studio-nav-item">
+        <svg class="nav-icon-sm" viewBox="0 0 20 20"><path d="M4 4h12a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1z"/><path d="M3 8h14"/></svg>
+        Knowledge & Data
+      </div>
+      <div class="studio-nav-item">
+        <svg class="nav-icon-sm" viewBox="0 0 20 20"><path d="M6 3v4M14 3v4M3 8h14"/><rect x="3" y="5" width="14" height="12" rx="1"/></svg>
+        Connectors & Tools
+      </div>
+      <div class="studio-nav-item">
+        <svg class="nav-icon-sm" viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h12"/></svg>
+        Models & Guardrails
+      </div>
+      <div class="studio-nav-item">
+        <svg class="nav-icon-sm" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>
+        Observability
+      </div>
+      <div class="studio-nav-item active">
+        <svg class="nav-icon-sm" viewBox="0 0 20 20"><path d="M5 4l3 12M8 4l3 12"/><circle cx="15" cy="10" r="3"/></svg>
+        Digital Teammates
+      </div>
+      <div class="studio-nav-item">
+        <svg class="nav-icon-sm" viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></svg>
+        Admin Settings
+      </div>
+    </div>
+    <div class="studio-user">
+      <div class="studio-user-avatar">WP</div>
+      <div>
+        <div style="font-weight:600;color:var(--writer-text);font-size:13px">Wil Pong</div>
+        <div style="font-size:11px">WRITER ALL</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="admin-main">
+    <!-- Setup Steps -->
+    <div class="setup-section">
+      <h1>Digital Teammates</h1>
+      <p class="subtitle">Set up always-on AI teammates for your organization in Slack.</p>
+      
+      <div class="setup-steps">
+        <div class="setup-step">
+          <div class="step-number">1</div>
+          <h3>Install the Writer Slack App</h3>
+          <p>Org admin approves once for the entire workspace. Takes under a minute.</p>
+          <div class="mock-btn slack-install-btn">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect width="6" height="6" rx="1.2" fill="#E01E5A"/><rect x="8" width="6" height="6" rx="1.2" fill="#36C5F0"/><rect y="8" width="6" height="6" rx="1.2" fill="#2EB67D"/><rect x="8" y="8" width="6" height="6" rx="1.2" fill="#ECB22E"/></svg>
+            Add to Slack
+          </div>
+        </div>
+        <div class="step-connector">→</div>
+        <div class="setup-step">
+          <div class="step-number">2</div>
+          <h3>Add Writer to Channels</h3>
+          <p>Any team member can invite the bot to their channels. Every user in the channel benefits automatically.</p>
+          <div class="invite-code">/invite @Writer Assistant</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Activity Log -->
+    <div class="activity-section">
+      <h2>Activity Log</h2>
+      <p class="subtitle">Monitor Digital Teammate activity across your organization. Admin-only view.</p>
+
+      <div class="activity-filters">
+        <input class="activity-search" type="text" placeholder="Search activity..." />
+        <div class="activity-filter-btn">All Users</div>
+        <div class="activity-filter-btn">All Actions</div>
+        <div class="activity-filter-btn">All Channels</div>
+        <div class="activity-filter-btn">Last 7 days</div>
+      </div>
+
+      <div class="activity-count">
+        Showing <strong>42 activities</strong> from <strong>8 users</strong> in the last 7 days
+      </div>
+
+      <table class="activity-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Details</th>
+            <th>Channel</th>
+            <th>Status</th>
+            <th>Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <div class="activity-user">
+                <div class="activity-user-avatar" style="background:#2b6cb0">WP</div>
+                Wil Pong
+              </div>
+            </td>
+            <td>Daily digest delivered — 3 meetings, 3 action items</td>
+            <td><span class="activity-channel">DM</span></td>
+            <td><span class="activity-status status-delivered">Delivered</span></td>
+            <td class="activity-time">Today, 8:30 AM</td>
+          </tr>
+          <tr>
+            <td>
+              <div class="activity-user">
+                <div class="activity-user-avatar" style="background:#2b6cb0">WP</div>
+                Wil Pong
+              </div>
+            </td>
+            <td>Triggered: Product Launch Plan</td>
+            <td><span class="activity-channel">DM</span></td>
+            <td><span class="activity-status status-running">Running</span></td>
+            <td class="activity-time">Today, 11:15 AM</td>
+          </tr>
+          <tr>
+            <td>
+              <div class="activity-user">
+                <div class="activity-user-avatar" style="background:#c05621">SC</div>
+                Sarah Chen
+              </div>
+            </td>
+            <td>Daily digest delivered — 5 meetings, 1 action item</td>
+            <td><span class="activity-channel">DM</span></td>
+            <td><span class="activity-status status-delivered">Delivered</span></td>
+            <td class="activity-time">Today, 8:30 AM</td>
+          </tr>
+          <tr>
+            <td>
+              <div class="activity-user">
+                <div class="activity-user-avatar" style="background:#2b6cb0">WP</div>
+                Wil Pong
+              </div>
+            </td>
+            <td>Searched #product-feedback for "digital teammates"</td>
+            <td><span class="activity-channel">DM</span></td>
+            <td><span class="activity-status status-completed">Completed</span></td>
+            <td class="activity-time">Today, 2:10 PM</td>
+          </tr>
+          <tr>
+            <td>
+              <div class="activity-user">
+                <div class="activity-user-avatar" style="background:#2b6cb0">WP</div>
+                Wil Pong
+              </div>
+            </td>
+            <td>@mention: calendar scheduling in #product-planning</td>
+            <td><span class="activity-channel">#product-planning</span></td>
+            <td><span class="activity-status status-completed">Completed</span></td>
+            <td class="activity-time">Today, 10:21 AM</td>
+          </tr>
+          <tr>
+            <td>
+              <div class="activity-user">
+                <div class="activity-user-avatar" style="background:#2f855a">MS</div>
+                Muayad Sayed Ali
+              </div>
+            </td>
+            <td>Daily digest delivered — 4 meetings, 2 action items</td>
+            <td><span class="activity-channel">DM</span></td>
+            <td><span class="activity-status status-delivered">Delivered</span></td>
+            <td class="activity-time">Today, 8:30 AM</td>
+          </tr>
+          <tr>
+            <td>
+              <div class="activity-user">
+                <div class="activity-user-avatar" style="background:#9b2c2c">AL</div>
+                Ada Li
+              </div>
+            </td>
+            <td>Triggered: Weekly EB Feedback Report</td>
+            <td><span class="activity-channel">DM</span></td>
+            <td><span class="activity-status status-completed">Completed</span></td>
+            <td class="activity-time">Yesterday, 9:00 AM</td>
+          </tr>
+          <tr>
+            <td>
+              <div class="activity-user">
+                <div class="activity-user-avatar" style="background:#2b6cb0">WP</div>
+                Wil Pong
+              </div>
+            </td>
+            <td>Completed: Competitive Landscape Analysis (12 pages)</td>
+            <td><span class="activity-channel">DM</span></td>
+            <td><span class="activity-status status-delivered">Delivered</span></td>
+            <td class="activity-time">Today, 2:45 PM</td>
+          </tr>
+          <tr>
+            <td>
+              <div class="activity-user">
+                <div class="activity-user-avatar" style="background:#c05621">SC</div>
+                Sarah Chen
+              </div>
+            </td>
+            <td>Cross-channel search: "Q2 planning decisions"</td>
+            <td><span class="activity-channel">DM</span></td>
+            <td><span class="activity-status status-completed">Completed</span></td>
+            <td class="activity-time">Yesterday, 3:15 PM</td>
+          </tr>
+          <tr>
+            <td>
+              <div class="activity-user">
+                <div class="activity-user-avatar" style="background:#6b46c1">KS</div>
+                Karen Situ
+              </div>
+            </td>
+            <td>Slash command: doc lookup in #enterprise-brain</td>
+            <td><span class="activity-channel">#enterprise-brain</span></td>
+            <td><span class="activity-status status-completed">Completed</span></td>
+            <td class="activity-time">Yesterday, 11:02 AM</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+function showTab(i){document.querySelectorAll(".tab-bar button").forEach((b,j)=>b.classList.toggle("active",j===i));document.querySelectorAll(".scenario").forEach((s,j)=>s.classList.toggle("active",j===i));}
+
+// ── Scenario 1 ──
+const s1_c = document.getElementById('s1-msgs');
+let s1_running = false;
+
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function s1_createTyping() {
+  const d = document.createElement('div');
+  d.className = 'typing-indicator';
+  d.innerHTML = `<div class="msg-avatar avatar-bot" style="width:36px;height:36px;font-size:16px">W</div><div class="typing-dots"><span></span><span></span><span></span></div><div style="font-size:12px;color:#888">Writer Assistant is typing...</div>`;
+  s1_c.appendChild(d);
+  requestAnimationFrame(() => d.classList.add('visible'));
+  s1_c.scrollTop = s1_c.scrollHeight;
+  return d;
+}
+
+function s1_createBotMsg(time, html) {
+  const d = document.createElement('div');
+  d.className = 'message';
+  d.innerHTML = `
+    <div class="msg-avatar avatar-bot">W</div>
+    <div class="msg-body">
+      <div class="msg-meta">
+        <span class="msg-author">Writer Assistant</span>
+        <span class="app-badge">APP</span>
+        <span class="msg-time">${time}</span>
+      </div>
+      <div class="msg-text">${html}</div>
+    </div>`;
+  return d;
+}
+
+async function s1_addBotMsg(time, html, typingDelay = 1000) {
+  const t = s1_createTyping();
+  await wait(typingDelay);
+  t.remove();
+  const m = s1_createBotMsg(time, html);
+  s1_c.appendChild(m);
+  requestAnimationFrame(() => { m.classList.add('visible'); s1_c.scrollTop = s1_c.scrollHeight; });
+  await wait(200);
+  return m;
+}
+
+async function s1_run() {
+  if (s1_running) return;
+  s1_running = true;
+  const btn = document.getElementById('s1-runBtn');
+  btn.disabled = true;
+  btn.textContent = 'Running...';
+  s1_c.innerHTML = '<div class="date-divider"><span>Today</span></div>';
+
+  // Greeting
+  await s1_addBotMsg('8:30 AM',
+    `Good morning, Wil! ☀️ Here's your brief for <strong>Thursday, April 10</strong>.`, 1200);
+
+  // Digest card
+  await s1_addBotMsg('8:30 AM', `
+    <div class="slack-attachment">
+      <div class="attachment-section">
+        <div class="attachment-label">📅 Agenda</div>
+        <ul>
+          <li>
+            <strong>10:00 AM</strong> — Q2 Planning Review with Waseem, Muayad
+            <div class="detail-line">⚡ Open action item: finalize the Digital Teammates scope · <a href="#">View in agenda doc →</a></div>
+          </li>
+          <li>
+            <strong>1:00 PM</strong> — Enterprise Brain Sync with Ada, Mark, Manhal
+            <div class="detail-line">📝 Last session's notes available · <a href="#">View meeting summary (Google Drive) →</a></div>
+          </li>
+          <li>
+            <strong>3:30 PM</strong> — Customer call: Acme Corp — Quarterly Check-in
+            <div class="detail-line">🎙️ Review last conversation · <a href="#">View Gong call summary →</a></div>
+          </li>
+        </ul>
+      </div>
+      <div class="attachment-section">
+        <div class="attachment-label">⚡ Action Items from Slack</div>
+        <ul>
+          <li>
+            <strong>Sarah</strong> asked you to review the Q2 deck in <a href="#">#product-team</a> <span class="detail-line">(yesterday, 4:32 PM)</span>
+            <div class="slack-buttons">
+              <button class="slack-btn primary" onclick="s1_clickBtn(this, 'deck')">Review in Writer Agent</button>
+              <button class="slack-btn">Dismiss</button>
+            </div>
+          </li>
+          <li>
+            <strong>Mike</strong> needs you to review this vendor contract in <a href="#">#ops</a> <span class="detail-line">(yesterday, 6:15 PM)</span>
+            <div class="slack-buttons">
+              <button class="slack-btn primary" onclick="s1_clickBtn(this, 'contract')">Review in Writer Agent</button>
+              <button class="slack-btn">Dismiss</button>
+            </div>
+          </li>
+          <li>
+            <strong>Ada</strong> mentioned you in <a href="#">#enterprise-brain</a>: "Wil, can you weigh in on the memory card schema?" <span class="detail-line">(yesterday, 7:01 PM)</span>
+            <div class="slack-buttons">
+              <button class="slack-btn primary" onclick="s1_clickBtn(this, 'thread')">Go to Thread</button>
+              <button class="slack-btn">Dismiss</button>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </div>`, 1500);
+
+  btn.disabled = false;
+  btn.textContent = 'Run Scenario';
+  s1_running = false;
+}
+
+async function s1_clickBtn(el, type) {
+  // Disable button
+  el.style.opacity = '0.5';
+  el.style.pointerEvents = 'none';
+
+  let html = '';
+  if (type === 'deck') {
+    html = `Opening the Q2 deck in Writer Agent. <div class="slack-buttons" style="margin-top:6px"><button class="slack-btn primary" onclick="document.getElementById('s1-deckTakeover').classList.add('visible')">View in Writer Agent →</button></div>`;
+  } else if (type === 'contract') {
+    html = `Opening a Writer Agent session with the vendor contract attached. <div class="slack-buttons" style="margin-top:6px"><button class="slack-btn primary" onclick="document.getElementById('s1-contractTakeover').classList.add('visible')">View in Writer Agent →</button></div>`;
+  } else if (type === 'thread') {
+    html = `Taking you to Ada's thread → <a href="#">#enterprise-brain · yesterday at 7:01 PM</a>`;
+  }
+  await s1_addBotMsg('8:31 AM', html, 600);
+}
+
+// ── Scenario 2 ──
+const s2_c = document.getElementById('s2-msgs');
+let s2_running = false;
+
+
+function s2_createTyping() {
+  const d = document.createElement('div');
+  d.className = 'typing-indicator';
+  d.innerHTML = `<div class="msg-avatar avatar-bot" style="width:36px;height:36px;font-size:16px">W</div><div class="typing-dots"><span></span><span></span><span></span></div><div style="font-size:12px;color:#888">Writer Assistant is typing...</div>`;
+  s2_c.appendChild(d);
+  requestAnimationFrame(() => d.classList.add('visible'));
+  s2_c.scrollTop = s2_c.scrollHeight;
+  return d;
+}
+
+function s2_createMsg(avatar, avatarClass, author, badge, time, html) {
+  const d = document.createElement('div');
+  d.className = 'message';
+  d.innerHTML = `
+    <div class="msg-avatar ${avatarClass}">${avatar}</div>
+    <div class="msg-body">
+      <div class="msg-meta">
+        <span class="msg-author">${author}</span>
+        ${badge ? `<span class="app-badge">${badge}</span>` : ''}
+        <span class="msg-time">${time}</span>
+      </div>
+      <div class="msg-text">${html}</div>
+    </div>`;
+  return d;
+}
+
+async function s2_addMsg(msgEl, typingDelay) {
+  if (typingDelay) {
+    const t = s2_createTyping();
+    await wait(typingDelay);
+    t.remove();
+  } else {
+    await wait(400);
+  }
+  s2_c.appendChild(msgEl);
+  requestAnimationFrame(() => { msgEl.classList.add('visible'); s2_c.scrollTop = s2_c.scrollHeight; });
+  await wait(200);
+}
+
+async function s2_run() {
+  if (s2_running) return;
+  s2_running = true;
+  const btn = document.getElementById('s2-runBtn');
+  btn.disabled = true;
+  btn.textContent = 'Running...';
+  s2_c.innerHTML = '<div class="date-divider"><span>Today</span></div>';
+
+  // User message
+  const userMsg = s2_createMsg('WP', 'avatar-user', 'Wil Pong', '', '11:15 AM',
+    `<code>/playbook [Product Launch Plan]</code> create a launch plan for this upcoming feature: <a href="#">https://docs.google.com/d/1a2b3c/prd-smart-briefs</a>`);
+  await s2_addMsg(userMsg);
+
+  // Bot confirmation
+  const botMsg = s2_createMsg('W', 'avatar-bot', 'Writer Assistant', 'APP', '11:15 AM', `
+    Starting <strong>Product Launch Plan</strong> using your PRD. I'll work on this in the background and DM you when it's ready.
+    <div class="slack-attachment">
+      <p>📄 <strong>Source:</strong> PRD — Smart Briefs <span style="color:#888">(Google Doc)</span></p>
+      <p>⚡ <strong>Playbook:</strong> Product Launch Plan</p>
+      <div class="slack-buttons">
+        <button class="slack-btn primary" onclick="document.getElementById('s2-writerTakeover').classList.add('visible')">Track in Writer Agent →</button>
+      </div>
+    </div>`);
+  await s2_addMsg(botMsg, 1200);
+
+  btn.disabled = false;
+  btn.textContent = 'Run Scenario';
+  s2_running = false;
+}
+
+// ── Scenario 3 ──
+const s3_c = document.getElementById('s3-msgs');
+let s3_running = false;
+
+
+function s3_createTyping() {
+  const d = document.createElement('div');
+  d.className = 'typing-indicator';
+  d.innerHTML = `<div class="msg-avatar avatar-bot" style="width:36px;height:36px;font-size:16px">W</div><div class="typing-dots"><span></span><span></span><span></span></div><div style="font-size:12px;color:#888">Writer Assistant is typing...</div>`;
+  s3_c.appendChild(d);
+  requestAnimationFrame(() => d.classList.add('visible'));
+  s3_c.scrollTop = s3_c.scrollHeight;
+  return d;
+}
+
+function s3_createMsg(avatar, avatarClass, author, badge, time, html) {
+  const d = document.createElement('div');
+  d.className = 'message';
+  d.innerHTML = `
+    <div class="msg-avatar ${avatarClass}">${avatar}</div>
+    <div class="msg-body">
+      <div class="msg-meta">
+        <span class="msg-author">${author}</span>
+        ${badge ? `<span class="app-badge">${badge}</span>` : ''}
+        <span class="msg-time">${time}</span>
+      </div>
+      <div class="msg-text">${html}</div>
+    </div>`;
+  return d;
+}
+
+async function s3_addMsg(msgEl, typingDelay) {
+  if (typingDelay) {
+    const t = s3_createTyping();
+    await wait(typingDelay);
+    t.remove();
+  } else {
+    await wait(400);
+  }
+  s3_c.appendChild(msgEl);
+  requestAnimationFrame(() => { msgEl.classList.add('visible'); s3_c.scrollTop = s3_c.scrollHeight; });
+  await wait(200);
+}
+
+function s3_onBtnClick(btnText, time, html) {
+  setTimeout(() => {
+    s3_c.querySelectorAll('.slack-btn').forEach(btn => {
+      if (btn.textContent === btnText) {
+        btn.addEventListener('click', async function handler() {
+          btn.removeEventListener('click', handler);
+          btn.style.opacity = '0.5';
+          btn.style.pointerEvents = 'none';
+          const resp = s3_createMsg('W', 'avatar-bot', 'Writer Assistant', 'APP', time, html);
+          await s3_addMsg(resp, 600);
+        }, { once: true });
+      }
+    });
+  }, 100);
+}
+
+async function s3_run() {
+  if (s3_running) return;
+  s3_running = true;
+  const btn = document.getElementById('s3-runBtn');
+  btn.disabled = true;
+  btn.textContent = 'Running...';
+  s3_c.innerHTML = '<div class="date-divider"><span>Today</span></div>';
+
+  // ── Query 1: Channel-specific search ──
+  const q1 = s3_createMsg('WP', 'avatar-user', 'Wil Pong', '', '2:10 PM',
+    `Search <strong>#product-feedback</strong> for any mentions of digital teammates in the last 7 days and summarize it for me`);
+  await s3_addMsg(q1);
+
+  const a1 = s3_createMsg('W', 'avatar-bot', 'Writer Assistant', 'APP', '2:11 PM', `
+    I searched messages and threaded replies in <a href="#">#product-feedback</a> over the last 7 days and found <strong>12 mentions</strong> of "digital teammates." Here's the summary:
+    <div class="slack-attachment">
+      <ul>
+        <li><strong>Feature requests (5):</strong> Users want the assistant to surface action items proactively, not just answer questions. Two mentions of daily briefings specifically. <span style="color:#888;font-size:12px">(Sarah 4/5, Mike 4/7, Ada 4/8 · thread replies, Karen 4/8, Ben 4/9)</span></li>
+        <li><strong>Competitive mentions (4):</strong> Three customers asked about OpenClaw-like functionality. One mentioned Glean's new proactive agents. <span style="color:#888;font-size:12px">(Sales thread 4/4, 4/6 · 2 thread replies, 4/7, 4/9)</span></li>
+        <li><strong>Concerns (3):</strong> Questions about data privacy with always-on agents, token cost at scale, and whether Slack is the right surface vs. Teams. <span style="color:#888;font-size:12px">(Ops thread 4/5 · 3 replies, 4/6, 4/8)</span></li>
+      </ul>
+    </div>
+    Want me to draft a summary doc for the team?
+    <div class="slack-buttons">
+      <button class="slack-btn primary">Draft Summary</button>
+      <button class="slack-btn">No thanks</button>
+    </div>`);
+  await s3_addMsg(a1, 2200);
+
+  s3_onBtnClick('Draft Summary', '2:12 PM',
+    `On it — I'll draft a summary and DM you when it's ready. <div class="slack-buttons" style="margin-top:6px"><button class="slack-btn primary" onclick="document.getElementById('s3-summaryTakeover').classList.add('visible')">View in Writer Agent →</button></div>`);
+
+  await wait(2000);
+
+  // ── Query 2: Cross-channel search ──
+  const q2 = s3_createMsg('WP', 'avatar-user', 'Wil Pong', '', '2:14 PM',
+    `How is the newly launched campaign around Enterprise Brain doing?`);
+  await s3_addMsg(q2);
+
+  const a2 = s3_createMsg('W', 'avatar-bot', 'Writer Assistant', 'APP', '2:15 PM', `
+    I searched messages and threaded replies across your channels and found relevant activity in <a href="#">#marketing</a>, <a href="#">#sales</a>, and <a href="#">#enterprise-brain</a>:
+    <div class="slack-attachment">
+      <ul>
+        <li><strong>#marketing:</strong> The campaign launched April 3. Social impressions are at 45K (2x target). The blog post has 1,200 unique views. Ellen flagged in a thread that the CTA conversion rate is below target at 1.8% vs. 3% goal. <span style="color:#888;font-size:12px">(Ellen 4/7 · thread reply, Cameron 4/8)</span></li>
+        <li><strong>#sales:</strong> 3 inbound demo requests attributed to the campaign. Two from fintech companies, one from healthcare. Ryan noted in a thread reply that the messaging resonates with "AI memory" positioning. <span style="color:#888;font-size:12px">(Ryan 4/8 · thread reply, Ben 4/9)</span></li>
+        <li><strong>#enterprise-brain:</strong> Ada shared that two prospects specifically asked about the knowledge graph during demos this week, referencing the campaign landing page. <span style="color:#888;font-size:12px">(Ada 4/9 · thread with 4 replies)</span></li>
+      </ul>
+    </div>
+    <strong>TL;DR:</strong> Awareness metrics are strong, conversion needs work, and sales is seeing qualified inbound. Want me to pull this into a report?
+    <div class="slack-buttons">
+      <button class="slack-btn primary">Create Report</button>
+      <button class="slack-btn">No thanks</button>
+    </div>`);
+  await s3_addMsg(a2, 2800);
+
+  s3_onBtnClick('Create Report', '2:16 PM',
+    `On it — I'll create a campaign performance report and DM you when it's ready. <div class="slack-buttons" style="margin-top:6px"><button class="slack-btn primary" onclick="document.getElementById('s3-reportTakeover').classList.add('visible')">View in Writer Agent →</button></div>`);
+
+  btn.disabled = false;
+  btn.textContent = 'Run Scenario';
+  s3_running = false;
+}
+
+// ── Scenario 4 ──
+const s4_c = document.getElementById('s4-msgs');
+let s4_running = false;
+
+
+function s4_createTyping() {
+  const d = document.createElement('div');
+  d.className = 'typing-indicator';
+  d.innerHTML = `<div class="msg-avatar avatar-bot" style="width:36px;height:36px;font-size:16px">W</div><div class="typing-dots"><span></span><span></span><span></span></div><div style="font-size:12px;color:#888">Writer Assistant is typing...</div>`;
+  s4_c.appendChild(d);
+  requestAnimationFrame(() => d.classList.add('visible'));
+  s4_c.scrollTop = s4_c.scrollHeight;
+  return d;
+}
+
+function s4_createMsg(avatar, avatarClass, author, badge, time, html) {
+  const d = document.createElement('div');
+  d.className = 'message';
+  d.innerHTML = `
+    <div class="msg-avatar ${avatarClass}">${avatar}</div>
+    <div class="msg-body">
+      <div class="msg-meta">
+        <span class="msg-author">${author}</span>
+        ${badge ? `<span class="app-badge">${badge}</span>` : ''}
+        <span class="msg-time">${time}</span>
+      </div>
+      <div class="msg-text">${html}</div>
+    </div>`;
+  return d;
+}
+
+async function s4_addMsg(msgEl, typingDelay) {
+  if (typingDelay) {
+    const t = s4_createTyping();
+    await wait(typingDelay);
+    t.remove();
+  } else {
+    await wait(400);
+  }
+  s4_c.appendChild(msgEl);
+  requestAnimationFrame(() => { msgEl.classList.add('visible'); s4_c.scrollTop = s4_c.scrollHeight; });
+  await wait(200);
+}
+
+function s4_createEphemeral(userAvatar, userAvatarClass, userName, time, cmdText, botResponseHtml) {
+  const block = document.createElement('div');
+  block.className = 'ephemeral-block';
+  block.innerHTML = `
+    <div class="ephemeral-label">
+      <span class="ephemeral-eye">👁</span> Only visible to you
+    </div>
+    <div class="ephemeral-msg">
+      <div class="msg-avatar ${userAvatarClass}">${userAvatar}</div>
+      <div class="msg-body">
+        <div class="msg-meta">
+          <span class="msg-author">${userName}</span>
+          <span class="msg-time">${time}</span>
+        </div>
+        <div class="msg-text">${cmdText}</div>
+      </div>
+    </div>
+    ${botResponseHtml ? `
+    <div class="ephemeral-msg" style="margin-top:4px">
+      <div class="msg-avatar avatar-bot">W</div>
+      <div class="msg-body">
+        <div class="msg-meta">
+          <span class="msg-author">Writer Assistant</span>
+          <span class="app-badge">APP</span>
+          <span class="msg-time">${time}</span>
+        </div>
+        <div class="msg-text">${botResponseHtml}</div>
+      </div>
+    </div>` : ''}
+  `;
+  return block;
+}
+
+async function s4_addEphemeral(block, delay = 400) {
+  await wait(delay);
+  s4_c.appendChild(block);
+  requestAnimationFrame(() => { block.classList.add('visible'); s4_c.scrollTop = s4_c.scrollHeight; });
+  await wait(200);
+}
+
+async function s4_run() {
+  if (s4_running) return;
+  s4_running = true;
+  const btn = document.getElementById('s4-runBtn');
+  btn.disabled = true;
+  btn.textContent = 'Running...';
+  s4_c.innerHTML = '<div class="date-divider"><span>Today</span></div>';
+
+  // ══════════════════════════════════════
+  // Sub-scenario A: @mention (public)
+  // ══════════════════════════════════════
+
+  // Waseem's message
+  const m1 = s4_createMsg('WA', 'avatar-person', 'Waseem Alshikh', '', '10:15 AM',
+    `We need to align on the Digital Teammates Phase 2 scope before the board deck is due`);
+  await s4_addMsg(m1);
+
+  // Muayad's reply
+  const m2 = s4_createMsg('MS', 'avatar-person2', 'Muayad Sayed Ali', '', '10:18 AM',
+    `Agreed. Let's find time next week to review — want to make sure Karen is in the loop too`);
+  await s4_addMsg(m2, 0);
+  await wait(600);
+
+  // User @mentions the bot
+  const userMention = s4_createMsg('WP', 'avatar-user', 'Wil Pong', '', '10:20 AM',
+    `<a href="#">@Writer</a> find us a time next week to review this and add <a href="#">@Karen</a> as optional`);
+  await s4_addMsg(userMention);
+
+  // Bot checking calendars
+  const calCheck = s4_createMsg('W', 'avatar-bot', 'Writer Assistant', 'APP', '10:20 AM',
+    `Checking calendars for Wil, Waseem, Muayad, and Karen...`);
+  await s4_addMsg(calCheck, 1200);
+
+  // Bot proposes times
+  const options = s4_createMsg('W', 'avatar-bot', 'Writer Assistant', 'APP', '10:21 AM', `
+    I found two options:
+    <div class="slack-attachment">
+      <ul>
+        <li><strong>Tuesday, April 15 · 2:00–3:00 PM</strong> — All required attendees available. Karen has a soft conflict (tentative hold).</li>
+        <li><strong>Thursday, April 17 · 10:00–11:00 AM</strong> — Everyone available, including Karen.</li>
+      </ul>
+      <div class="slack-buttons">
+        <button class="slack-btn primary" id="s4-bookTue">Book Tuesday</button>
+        <button class="slack-btn primary" id="s4-bookThu">Book Thursday</button>
+      </div>
+    </div>`);
+  await s4_addMsg(options, 1000);
+
+  // Wire up booking buttons
+  document.getElementById('s4-bookThu').addEventListener('click', async function handler() {
+    this.removeEventListener('click', handler);
+    this.style.opacity = '0.5';
+    this.style.pointerEvents = 'none';
+    document.getElementById('s4-bookTue').style.opacity = '0.3';
+    document.getElementById('s4-bookTue').style.pointerEvents = 'none';
+    const confirm = s4_createMsg('W', 'avatar-bot', 'Writer Assistant', 'APP', '10:22 AM',
+      `Done — sent a calendar invite for <strong>Thursday, April 17 at 10:00 AM</strong>. Karen is added as optional. 📅`);
+    await s4_addMsg(confirm, 600);
+  }, { once: true });
+
+  document.getElementById('s4-bookTue').addEventListener('click', async function handler() {
+    this.removeEventListener('click', handler);
+    this.style.opacity = '0.5';
+    this.style.pointerEvents = 'none';
+    document.getElementById('s4-bookThu').style.opacity = '0.3';
+    document.getElementById('s4-bookThu').style.pointerEvents = 'none';
+    const confirm = s4_createMsg('W', 'avatar-bot', 'Writer Assistant', 'APP', '10:22 AM',
+      `Done — sent a calendar invite for <strong>Tuesday, April 15 at 2:00 PM</strong>. Karen has a tentative hold — she'll be marked as optional. 📅`);
+    await s4_addMsg(confirm, 600);
+  }, { once: true });
+
+  await wait(2000);
+
+  // ══════════════════════════════════════
+  // Sub-scenario B: slash command (private)
+  // ══════════════════════════════════════
+
+  // Divider
+  const divider = document.createElement('div');
+  divider.className = 'date-divider';
+  divider.innerHTML = '<span>Later that day</span>';
+  s4_c.appendChild(divider);
+  await wait(600);
+
+  // Muayad's message
+  const m3 = s4_createMsg('MS', 'avatar-person2', 'Muayad Sayed Ali', '', '11:02 AM',
+    `I updated the technical constraints section — take a look when you get a chance`);
+  await s4_addMsg(m3);
+  await wait(800);
+
+  // Ephemeral: user's slash command (no bot response yet)
+  const ephCmd = s4_createEphemeral('WP', 'avatar-user', 'Wil Pong', '11:03 AM',
+    `<code>/writer</code> Can you find the doc Muayad is referring to?`, null);
+  await s4_addEphemeral(ephCmd);
+
+  await wait(800);
+
+  // Ephemeral: bot's response
+  const ephResponse = s4_createEphemeral('W', 'avatar-bot', 'Writer Assistant', '11:03 AM',
+    null,
+    `Muayad is likely referring to: <strong>Enterprise Brain Phase 2 — Technical Constraints</strong><br><a href="#">https://docs.google.com/d/1x2y3z/eb-phase2-constraints</a><br><span style="color:#888;font-size:12px">Last edited by Muayad, 2 hours ago</span>`);
+  
+  // For the response, we need a different structure — just the bot response in ephemeral
+  const ephResp2 = document.createElement('div');
+  ephResp2.className = 'ephemeral-block';
+  ephResp2.innerHTML = `
+    <div class="ephemeral-label">
+      <span class="ephemeral-eye">👁</span> Only visible to you
+    </div>
+    <div class="ephemeral-msg">
+      <div class="msg-avatar avatar-bot">W</div>
+      <div class="msg-body">
+        <div class="msg-meta">
+          <span class="msg-author">Writer Assistant</span>
+          <span class="app-badge">APP</span>
+          <span class="msg-time">11:03 AM</span>
+        </div>
+        <div class="msg-text">Muayad is likely referring to: <strong>Digital Teammates Phase 2 — Technical Constraints</strong><br><span style="color:var(--slack-link)">https://docs.google.com/d/1x2y3z/dt-phase2-constraints</span><br><span style="color:#888;font-size:12px">Last edited by Muayad, 2 hours ago</span></div>
+      </div>
+    </div>`;
+  
+  const typing = s4_createTyping();
+  await wait(1200);
+  typing.remove();
+  await s4_addEphemeral(ephResp2);
+
+  btn.disabled = false;
+  btn.textContent = 'Run Scenario';
+  s4_running = false;
+}
+
+// ── Scenario 5 ──
+const s5_waChat = document.getElementById('s5-waChat');
+const s5_slackMsgs = document.getElementById('s5-slackMsgs');
+let s5_running = false;
+
+
+// ── Writer Agent helpers ──
+function s5_addWaElement(html, className) {
+  const d = document.createElement('div');
+  d.className = className;
+  d.innerHTML = html;
+  s5_waChat.appendChild(d);
+  requestAnimationFrame(() => { d.classList.add('visible'); s5_waChat.scrollTop = s5_waChat.scrollHeight; });
+  return d;
+}
+
+async function s5_addWaUserMsg(text, delay = 400) {
+  await wait(delay);
+  s5_addWaElement(`<div class="wa-user-bubble">${text}</div>`, 'wa-user-msg');
+  await wait(200);
+}
+
+async function s5_addWaAgentMsg(html, delay = 600) {
+  await wait(delay);
+  s5_addWaElement(`<div class="wa-agent-text">${html}</div>`, 'wa-agent-msg');
+  await wait(200);
+}
+
+async function s5_addWaPill(text, delay = 500) {
+  await wait(delay);
+  s5_addWaElement(`<div class="wa-status-pill"><span class="pill-icon">⚙️</span> ${text}</div>`, 'wa-agent-msg');
+  await wait(200);
+}
+
+async function s5_addWaFeedback(delay = 300) {
+  await wait(delay);
+  s5_addWaElement(`
+    <div class="wa-feedback">
+      <span class="wa-feedback-label">How did Writer Agent do?</span>
+      <span class="wa-feedback-btn">👍 Nailed it</span>
+      <span class="wa-feedback-btn">👎 Missed the mark</span>
+    </div>`, 'wa-agent-msg');
+  await wait(200);
+}
+
+// ── Slack helpers ──
+function s5_createSlackTyping() {
+  const d = document.createElement('div');
+  d.className = 'typing-indicator';
+  d.innerHTML = `<div class="msg-avatar avatar-bot" style="width:36px;height:36px;font-size:16px">W</div><div class="typing-dots"><span></span><span></span><span></span></div><div style="font-size:12px;color:#888">Writer Assistant is typing...</div>`;
+  s5_slackMsgs.appendChild(d);
+  requestAnimationFrame(() => d.classList.add('visible'));
+  s5_slackMsgs.scrollTop = s5_slackMsgs.scrollHeight;
+  return d;
+}
+
+function s5_createSlackBotMsg(time, html) {
+  const d = document.createElement('div');
+  d.className = 'message';
+  d.innerHTML = `
+    <div class="msg-avatar avatar-bot">W</div>
+    <div class="msg-body">
+      <div class="msg-meta">
+        <span class="msg-author">Writer Assistant</span>
+        <span class="app-badge">APP</span>
+        <span class="msg-time">${time}</span>
+      </div>
+      <div class="msg-text">${html}</div>
+    </div>`;
+  return d;
+}
+
+async function s5_addSlackBotMsg(time, html, typingDelay = 1000) {
+  const t = s5_createSlackTyping();
+  await wait(typingDelay);
+  t.remove();
+  const m = s5_createSlackBotMsg(time, html);
+  s5_slackMsgs.appendChild(m);
+  requestAnimationFrame(() => { m.classList.add('visible'); s5_slackMsgs.scrollTop = s5_slackMsgs.scrollHeight; });
+  await wait(200);
+}
+
+async function s5_run() {
+  if (s5_running) return;
+  s5_running = true;
+  const btn = document.getElementById('s5-runBtn');
+  btn.disabled = true;
+  btn.textContent = 'Running...';
+
+  // Reset everything
+  s5_waChat.innerHTML = '';
+  s5_slackMsgs.innerHTML = '<div class="date-divider"><span>Today</span></div>';
+  document.getElementById('s5-waView').classList.remove('hidden');
+  document.getElementById('s5-slackView').classList.remove('visible');
+  document.getElementById('s5-transition').classList.remove('visible');
+
+  // ══════════════════════════════════════
+  // Phase 1: Writer Agent session
+  // ══════════════════════════════════════
+
+  await s5_addWaUserMsg('Run a deep competitive landscape analysis — cover pricing, positioning, and product capabilities for our top 6 competitors.', 600);
+
+  await s5_addWaPill('Planning research structure', 800);
+
+  await s5_addWaAgentMsg(`Got it! I'll conduct a comprehensive competitive landscape analysis covering 6 competitors across pricing, positioning, and product capabilities. This will involve searching multiple sources and synthesizing the findings into a structured report.`, 600);
+
+  await s5_addWaAgentMsg(`This research will take several minutes to complete. <strong>I'll notify you when it's ready</strong> — you don't need to keep this tab open.`, 800);
+
+  await s5_addWaPill('<span class="wa-spinner"></span> Working on research...', 400);
+
+  await s5_addWaFeedback();
+
+  await wait(2000);
+
+  // ══════════════════════════════════════
+  // Transition
+  // ══════════════════════════════════════
+
+  document.getElementById('s5-transition').classList.add('visible');
+  await wait(2500);
+  document.getElementById('s5-waView').classList.add('hidden');
+  await wait(500);
+  document.getElementById('s5-transition').classList.remove('visible');
+  document.getElementById('s5-slackView').classList.add('visible');
+  await wait(600);
+
+  // ══════════════════════════════════════
+  // Phase 2: Slack notification
+  // ══════════════════════════════════════
+
+  await s5_addSlackBotMsg('2:45 PM', `
+    Your <strong>Deep Research: Competitive Landscape Analysis</strong> is complete! ✅
+    <div class="slack-attachment">
+      <p>📄 <strong>12-page report</strong> with 34 sources</p>
+      <p>⏱️ Finished in 8 minutes</p>
+      <p style="margin-top:6px;color:#999;font-size:12px">Analysis of 6 competitors across pricing, positioning, and product capabilities</p>
+      <div class="slack-buttons">
+        <button class="slack-btn primary" id="s5-viewReportBtn">View Report in Writer Agent →</button>
+      </div>
+    </div>`, 1200);
+
+  await s5_addSlackBotMsg('2:45 PM', `
+    Want me to create a playbook from this so you can run it again next quarter?
+    <div class="slack-buttons">
+      <button class="slack-btn primary" id="s5-createPbBtn">Create Playbook</button>
+      <button class="slack-btn" id="s5-noThanksBtn">No thanks</button>
+    </div>`, 1000);
+
+  // Wire up View Report button
+  document.getElementById('s5-viewReportBtn').addEventListener('click', function() {
+    document.getElementById('s5-reportTakeover').classList.add('visible');
+  });
+
+  // Wire up Create Playbook button
+  document.getElementById('s5-createPbBtn').addEventListener('click', async function handler() {
+    this.removeEventListener('click', handler);
+    this.style.opacity = '0.5';
+    this.style.pointerEvents = 'none';
+    document.getElementById('s5-noThanksBtn').style.opacity = '0.3';
+    document.getElementById('s5-noThanksBtn').style.pointerEvents = 'none';
+
+    const confirm = s5_createSlackBotMsg('2:46 PM', `
+      Created <strong>Competitive Landscape Analysis</strong> playbook. It's configured with the same sources and format. You can trigger it anytime with <code>/playbook [Competitive Landscape Analysis]</code> or schedule it as a routine in Writer Agent.
+      <div class="slack-buttons">
+        <button class="slack-btn primary" onclick="document.getElementById('s5-playbooksTakeover').classList.add('visible')">Manage Playbooks →</button>
+      </div>`);
+    const t = s5_createSlackTyping();
+    await wait(800);
+    t.remove();
+    s5_slackMsgs.appendChild(confirm);
+    requestAnimationFrame(() => { confirm.classList.add('visible'); s5_slackMsgs.scrollTop = s5_slackMsgs.scrollHeight; });
+  }, { once: true });
+
+  btn.disabled = false;
+  btn.textContent = 'Run Scenario';
+  s5_running = false;
+}
+
+</script>
+</body>
+</html>
